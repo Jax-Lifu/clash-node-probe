@@ -1,0 +1,50 @@
+# Build outputs
+/dist/
+/bin/
+clash-node-probe
+clash-node-probe-*
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Runtime binaries & GeoIP databases (often placed alongside the CLI)
+mihomo
+mihomo.exe
+verge-mihomo
+verge-mihomo.exe
+*.mmdb
+
+# Local configs, subscriptions & secrets (prevent accidental credential leaks)
+clash-verge.yaml
+config.yaml
+sub.yaml
+*.sub
+.env
+.env.*
+
+# Self-update & download temp artifacts
+.*.update.tmp
+.*.download.tmp
+.*.download.zip
+*.old
+
+# Go test, coverage & profiling artifacts
+*.test
+*.out
+coverage.txt
+coverage.html
+*.prof
+*.pprof
+go.work
+go.work.sum
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

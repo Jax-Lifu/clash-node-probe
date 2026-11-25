@@ -1,0 +1,107 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0); defaults to VERSION file"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify Before Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet & Test
+        run: |
+          go vet ./...
+          go test -race ./...
+
+  release:
+    name: Build & Publish Release
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Resolve Release Version
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            ver="${{ inputs.tag }}"
+            if [ -z "$ver" ]; then
+              ver="$(tr -d '[:space:]' < VERSION)"
+            fi
+          else
+            ver="${GITHUB_REF_NAME}"
+          fi
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+          echo "Building release ${ver} for ${GITHUB_REPOSITORY}"
+
+      - name: Install UPX
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y upx-ucl
+          upx --version
+
+      - name: Build All Platforms
+        run: |
+          make build-darwin build-linux build-windows \
+            VERSION="${{ steps.meta.outputs.version }}" \
+            GITHUB_REPO="${{ github.repository }}"
+          ls -lh dist/
+
+      - name: Verify Native Linux Binary Version
+        run: |
+          ./dist/clash-node-probe-linux-amd64 --version
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: dist
+        run: |
+          sha256sum clash-node-probe-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.version }}
+          name: ${{ steps.meta.outputs.version }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/clash-node-probe-darwin-arm64
+            dist/clash-node-probe-darwin-amd64
+            dist/clash-node-probe-linux-amd64
+            dist/clash-node-probe-linux-arm64
+            dist/clash-node-probe-windows-amd64.exe
+            dist/clash-node-probe-windows-arm64.exe
+            dist/SHA256SUMS.txt
