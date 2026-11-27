@@ -69,8 +69,11 @@ jobs:
 
       - name: Install UPX
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y upx-ucl
+          UPX_VERSION="5.3.1"
+          curl -fsSL "https://github.com/upx/upx/releases/download/v${UPX_VERSION}/upx-${UPX_VERSION}-amd64_linux.tar.xz" -o /tmp/upx.tar.xz
+          tar -xJf /tmp/upx.tar.xz -C /tmp
+          sudo install -m 0755 "/tmp/upx-${UPX_VERSION}-amd64_linux/upx" /usr/local/bin/upx
+          rm -rf /tmp/upx.tar.xz "/tmp/upx-${UPX_VERSION}-amd64_linux"
           upx --version
 
       - name: Build All Platforms

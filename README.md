@@ -150,7 +150,7 @@ make vet
 # 构建当前平台二进制
 make build
 
-# 构建全平台产物（Linux 自动使用 upx 压缩，macOS 可通过 brew install upx 安装；macOS 与 Windows 不做 UPX 压缩）
+# 构建全平台产物（Linux 与 Windows 使用 upx 5.x 压缩，macOS 可通过 brew install upx 安装；macOS 不做 UPX 压缩）
 make build-all
 ```
 

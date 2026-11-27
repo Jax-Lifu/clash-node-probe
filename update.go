@@ -20,7 +20,7 @@ import (
 
 // 可在编译时通过 -ldflags "-X main.AppVersion=v1.0.0 -X main.GitHubRepo=owner/repo" 注入。
 var (
-	AppVersion = "v1.0.1"
+	AppVersion = "v1.0.2"
 	GitHubRepo = ""
 )
 
