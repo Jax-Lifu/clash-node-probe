@@ -16,7 +16,35 @@
 
 ## 安装
 
-### 方式一：下载预编译二进制（推荐）
+### 方式一：一键安装脚本（推荐）
+
+自动识别系统与 CPU 架构，从 GitHub Releases 下载并校验 `SHA256SUMS.txt` 后安装：
+
+**macOS / Linux：**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Jax-Lifu/clash-node-probe/main/install.sh | sh
+```
+
+**Windows (PowerShell)：**
+
+```powershell
+irm https://raw.githubusercontent.com/Jax-Lifu/clash-node-probe/main/install.ps1 | iex
+```
+
+支持通过环境变量自定义安装版本或目录：
+
+```bash
+# macOS / Linux 指定版本或安装目录
+curl -fsSL https://raw.githubusercontent.com/Jax-Lifu/clash-node-probe/main/install.sh | VERSION=v1.0.0 INSTALL_DIR="$HOME/.local/bin" sh
+```
+
+```powershell
+# Windows 指定版本或安装目录
+$env:VERSION="v1.0.0"; $env:INSTALL_DIR="C:\Tools\clash-node-probe"; irm https://raw.githubusercontent.com/Jax-Lifu/clash-node-probe/main/install.ps1 | iex
+```
+
+### 方式二：下载预编译二进制
 
 前往仓库 [GitHub Releases](../../releases) 下载对应平台的可执行文件：
 
@@ -33,7 +61,7 @@ mv clash-node-probe-darwin-arm64 /usr/local/bin/clash-node-probe
 clash-node-probe --version
 ```
 
-### 方式二：源码编译
+### 方式三：源码编译
 
 需要 Go 1.23+：
 
@@ -122,7 +150,7 @@ make vet
 # 构建当前平台二进制
 make build
 
-# 构建全平台产物（Linux/Windows 自动使用 upx 压缩，macOS 可通过 brew install upx 安装）
+# 构建全平台产物（Linux 自动使用 upx 压缩，macOS 可通过 brew install upx 安装；macOS 与 Windows 不做 UPX 压缩）
 make build-all
 ```
 

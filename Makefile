@@ -41,11 +41,9 @@ build-linux: $(DIST_DIR) check-upx
 	$(UPX) $(UPXFLAGS) $(DIST_DIR)/$(APP)-linux-amd64 $(DIST_DIR)/$(APP)-linux-arm64
 	$(UPX) -t $(DIST_DIR)/$(APP)-linux-amd64 $(DIST_DIR)/$(APP)-linux-arm64
 
-build-windows: $(DIST_DIR) check-upx
-	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build $(GOFLAGS) -o $(DIST_DIR)/$(APP)-windows-amd64.exe .
+build-windows: $(DIST_DIR)
+	GOOS=windows GOARCH=amd64 GOAMD64=v1 CGO_ENABLED=0 go build $(GOFLAGS) -o $(DIST_DIR)/$(APP)-windows-amd64.exe .
 	GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build $(GOFLAGS) -o $(DIST_DIR)/$(APP)-windows-arm64.exe .
-	$(UPX) $(UPXFLAGS) $(DIST_DIR)/$(APP)-windows-amd64.exe $(DIST_DIR)/$(APP)-windows-arm64.exe
-	$(UPX) -t $(DIST_DIR)/$(APP)-windows-amd64.exe $(DIST_DIR)/$(APP)-windows-arm64.exe
 
 build-all: build build-darwin build-linux build-windows
 	@ls -lh $(DIST_DIR)

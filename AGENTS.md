@@ -26,7 +26,8 @@
 | `platform.go` | macOS / Linux / Windows 默认配置目录、Socket 路径、`mihomo` 查找优先级与缓存目录 |
 | `proc_unix.go` / `proc_windows.go` | 分平台子进程优雅退出与强制终止（使用 `//go:build` 标签隔离） |
 | `VERSION` | 默认版本号单一来源（例如 `v1.0.0`），本地未打 Git Tag 时由 `Makefile` 读取 |
-| `Makefile` | 本地测试、`vet`、多平台交叉编译及 Linux/Windows UPX 压缩 |
+| `install.sh` / `install.ps1` | macOS/Linux 与 Windows 一键安装脚本，自动识别架构并校验 `SHA256SUMS.txt` |
+| `Makefile` | 本地测试、`vet`、多平台交叉编译及 Linux UPX 压缩 |
 | `.github/workflows/ci.yml` | PR / Push 的格式检查、静态检查、竞态测试与 6 平台交叉编译校验 |
 | `.github/workflows/release.yml` | 推送 `v*` 标签或手动触发的 6 平台构建、`SHA256SUMS.txt` 生成与 Release 发布 |
 
@@ -61,7 +62,7 @@ make build-all
 3. **产物命名与自更新契约**：
    - `Makefile`、`.github/workflows/release.yml` 与 `update.go` 中的 `expectedReleaseAssetName` 必须严格保持一致：
      `clash-node-probe-{darwin|linux|windows}-{amd64|arm64}[.exe]` 以及 `SHA256SUMS.txt`。
-   - macOS 二进制**不要**使用 UPX 压缩（会导致 Gatekeeper / 代码签名异常）；Linux 与 Windows 压缩后需执行 `upx -t` 校验。
+   - macOS 与 Windows 二进制**不要**使用 UPX 压缩（macOS 会导致 Gatekeeper / 代码签名异常；UPX 4.x 不支持 `windows/arm64` 且易触发 Windows Defender 误报与加载问题）；Linux 压缩后需执行 `upx -t` 校验。
 4. **安全与隐私纪律**：
    - 严禁将真实订阅链接、机场配置文件（`clash-verge.yaml`、`config.yaml`、`sub.yaml`）、`Country.mmdb` 或编译产物提交到仓库。
    - 新增网络请求必须携带 `context.Context` 与合理超时，并限制响应体读取上限（`io.LimitReader`）。
