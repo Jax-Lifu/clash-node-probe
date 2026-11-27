@@ -7,8 +7,45 @@ try {
 
 $Repo = if ($env:REPO) { $env:REPO.Trim('/') } else { 'Jax-Lifu/clash-node-probe' }
 $Version = if ($env:VERSION) { $env:VERSION.Trim() } else { '' }
-$InstallDir = if ($env:INSTALL_DIR) { $env:INSTALL_DIR.Trim() } else { Join-Path $env:LOCALAPPDATA 'clash-node-probe' }
 $BinaryName = 'clash-node-probe.exe'
+
+function Resolve-InstallDir {
+    if (-not [string]::IsNullOrWhiteSpace($env:INSTALL_DIR)) {
+        return $env:INSTALL_DIR.Trim()
+    }
+
+    $candidates = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
+        $candidates += (Join-Path $env:USERPROFILE '.local\bin')
+        $candidates += (Join-Path $env:USERPROFILE 'bin')
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $candidates += (Join-Path $env:LOCALAPPDATA 'Programs\bin')
+    }
+
+    $activePathEntries = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:PATH)) {
+        $activePathEntries = ($env:PATH -split ';') |
+            Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+            ForEach-Object { $_.Trim().TrimEnd('\') }
+    }
+
+    foreach ($dir in $candidates) {
+        $norm = $dir.Trim().TrimEnd('\')
+        foreach ($entry in $activePathEntries) {
+            if ($entry -ieq $norm) {
+                return $dir
+            }
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        return (Join-Path $env:LOCALAPPDATA 'clash-node-probe')
+    }
+    return (Join-Path $env:USERPROFILE '.clash-node-probe')
+}
+
+$InstallDir = Resolve-InstallDir
 
 function Resolve-LatestVersion {
     param([string]$RepoName)
