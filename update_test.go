@@ -66,3 +66,21 @@ func TestMihomoAssetCandidates(t *testing.T) {
 		t.Fatalf("unexpected linux/amd64 candidates: %v", lin64)
 	}
 }
+
+func TestExtractReleaseTagFromLocation(t *testing.T) {
+	cases := []struct {
+		loc  string
+		want string
+	}{
+		{"https://github.com/Jax-Lifu/clash-node-probe/releases/tag/v1.0.2", "v1.0.2"},
+		{"https://github.com/Jax-Lifu/clash-node-probe/releases/tag/v1.0.2?foo=bar#top", "v1.0.2"},
+		{"/Jax-Lifu/clash-node-probe/releases/tag/v1.0.2", "v1.0.2"},
+		{"https://github.com/Jax-Lifu/clash-node-probe/releases", ""},
+		{"", ""},
+	}
+	for _, tc := range cases {
+		if got := extractReleaseTagFromLocation(tc.loc); got != tc.want {
+			t.Errorf("extractReleaseTagFromLocation(%q)=%q want %q", tc.loc, got, tc.want)
+		}
+	}
+}

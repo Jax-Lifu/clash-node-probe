@@ -84,6 +84,63 @@ func newUpdateHTTPClient(proxyAddr string, timeout time.Duration) (*http.Client,
 	}, nil
 }
 
+func extractReleaseTagFromLocation(loc string) string {
+	idx := strings.LastIndex(loc, "/tag/")
+	if idx < 0 {
+		return ""
+	}
+	tag := strings.TrimSpace(loc[idx+len("/tag/"):])
+	if cut := strings.IndexAny(tag, "?#"); cut >= 0 {
+		tag = tag[:cut]
+	}
+	return strings.TrimSpace(tag)
+}
+
+func resolveLatestReleaseByRedirect(ctx context.Context, cli *http.Client, repo string) (*ghRelease, error) {
+	cleanRepo := strings.Trim(repo, "/")
+	noRedirCli := &http.Client{
+		Transport: cli.Transport,
+		Timeout:   20 * time.Second,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	latestURL := fmt.Sprintf("https://github.com/%s/releases/latest", cleanRepo)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "clash-node-probe/"+AppVersion)
+
+	resp, err := noRedirCli.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	tag := extractReleaseTagFromLocation(resp.Header.Get("Location"))
+	if tag == "" {
+		return nil, fmt.Errorf("未从重定向响应中解析到 %s 的最新 Release 版本", cleanRepo)
+	}
+
+	assetName := expectedReleaseAssetName(runtime.GOOS, runtime.GOARCH)
+	baseDL := fmt.Sprintf("https://github.com/%s/releases/download/%s", cleanRepo, tag)
+	return &ghRelease{
+		TagName: tag,
+		HTMLURL: fmt.Sprintf("https://github.com/%s/releases/tag/%s", cleanRepo, tag),
+		Assets: []ghAsset{
+			{
+				Name:               assetName,
+				BrowserDownloadURL: baseDL + "/" + assetName,
+			},
+			{
+				Name:               "SHA256SUMS.txt",
+				BrowserDownloadURL: baseDL + "/SHA256SUMS.txt",
+			},
+		},
+	}, nil
+}
+
 func fetchLatestRelease(ctx context.Context, cli *http.Client, repo string) (*ghRelease, error) {
 	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", strings.Trim(repo, "/"))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
@@ -225,7 +282,10 @@ func runUpdateCommand(ctx context.Context, args []string) int {
 	}
 
 	fmt.Fprintf(os.Stderr, "正在检查 GitHub Release (%s)...\n", repoStr)
-	rel, err := fetchLatestRelease(ctx, cli, repoStr)
+	rel, err := resolveLatestReleaseByRedirect(ctx, cli, repoStr)
+	if err != nil {
+		rel, err = fetchLatestRelease(ctx, cli, repoStr)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[错误] %v\n", err)
 		return 1
@@ -276,7 +336,11 @@ func runUpdateCommand(ctx context.Context, args []string) int {
 	tmpPath := filepath.Join(filepath.Dir(exePath), fmt.Sprintf(".%s.update.tmp", filepath.Base(exePath)))
 	defer os.Remove(tmpPath)
 
-	fmt.Fprintf(os.Stderr, "正在下载 %s (%.2f MB)...\n", targetAsset.Name, float64(targetAsset.Size)/(1024*1024))
+	if targetAsset.Size > 0 {
+		fmt.Fprintf(os.Stderr, "正在下载 %s (%.2f MB)...\n", targetAsset.Name, float64(targetAsset.Size)/(1024*1024))
+	} else {
+		fmt.Fprintf(os.Stderr, "正在下载 %s...\n", targetAsset.Name)
+	}
 	gotSHA, nBytes, err := downloadToFileWithSHA256(ctx, cli, targetAsset.BrowserDownloadURL, tmpPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[错误] 下载更新失败: %v\n", err)

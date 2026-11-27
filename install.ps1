@@ -10,6 +10,58 @@ $Version = if ($env:VERSION) { $env:VERSION.Trim() } else { '' }
 $InstallDir = if ($env:INSTALL_DIR) { $env:INSTALL_DIR.Trim() } else { Join-Path $env:LOCALAPPDATA 'clash-node-probe' }
 $BinaryName = 'clash-node-probe.exe'
 
+function Resolve-LatestVersion {
+    param([string]$RepoName)
+
+    $latestUrl = "https://github.com/$RepoName/releases/latest"
+    $location = $null
+    try {
+        $req = [System.Net.HttpWebRequest]::Create($latestUrl)
+        $req.Method = 'GET'
+        $req.AllowAutoRedirect = $false
+        $req.Timeout = 15000
+        $req.UserAgent = 'clash-node-probe-installer'
+        $resp = $req.GetResponse()
+        try {
+            $location = $resp.Headers['Location']
+        } finally {
+            $resp.Close()
+        }
+    } catch [System.Net.WebException] {
+        if ($_.Exception.Response) {
+            try {
+                $location = $_.Exception.Response.Headers['Location']
+            } finally {
+                $_.Exception.Response.Close()
+            }
+        }
+    } catch {
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($location) -and $location -match '/releases/tag/([^/?#]+)') {
+        return $matches[1]
+    }
+
+    # Fallback: GitHub REST API
+    try {
+        $apiUrl = "https://api.github.com/repos/$RepoName/releases/latest"
+        $headers = @{
+            'User-Agent' = 'clash-node-probe-installer'
+            'Accept'     = 'application/vnd.github+json'
+        }
+        if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)) {
+            $headers['Authorization'] = "Bearer $($env:GITHUB_TOKEN.Trim())"
+        }
+        $release = Invoke-RestMethod -Uri $apiUrl -Headers $headers -TimeoutSec 15
+        if ($release -and -not [string]::IsNullOrWhiteSpace([string]$release.tag_name)) {
+            return [string]$release.tag_name
+        }
+    } catch {
+    }
+
+    return ''
+}
+
 $archRaw = $null
 try {
     $archRaw = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
@@ -29,20 +81,17 @@ switch ($archRaw.ToUpperInvariant()) {
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
     Write-Host "Resolving latest version for $Repo..."
-    $apiUrl = "https://api.github.com/repos/$Repo/releases/latest"
-    $headers = @{
-        'User-Agent' = 'clash-node-probe-installer'
-        'Accept'     = 'application/vnd.github+json'
-    }
-    $release = Invoke-RestMethod -Uri $apiUrl -Headers $headers
-    $Version = [string]$release.tag_name
-    if ([string]::IsNullOrWhiteSpace($Version)) {
-        throw "Failed to resolve latest release tag for $Repo"
-    }
+    $Version = Resolve-LatestVersion -RepoName $Repo
 }
 
 $assetName = "clash-node-probe-windows-$arch.exe"
-$baseUrl = "https://github.com/$Repo/releases/download/$Version"
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $baseUrl = "https://github.com/$Repo/releases/latest/download"
+    $versionLabel = 'latest'
+} else {
+    $baseUrl = "https://github.com/$Repo/releases/download/$Version"
+    $versionLabel = $Version
+}
 $binUrl = "$baseUrl/$assetName"
 $sumsUrl = "$baseUrl/SHA256SUMS.txt"
 
@@ -53,7 +102,7 @@ try {
     $tmpBin = Join-Path $tmpDir $assetName
     $tmpSums = Join-Path $tmpDir 'SHA256SUMS.txt'
 
-    Write-Host "Downloading $assetName ($Version)..."
+    Write-Host "Downloading $assetName ($versionLabel)..."
     Invoke-WebRequest -Uri $binUrl -OutFile $tmpBin -UseBasicParsing
     Invoke-WebRequest -Uri $sumsUrl -OutFile $tmpSums -UseBasicParsing
 
