@@ -77,7 +77,7 @@ resolve_latest_version() {
   fi
 
   if [ -z "$tag" ]; then
-    fail "failed to resolve latest release version for ${REPO} (you can set VERSION=v1.0.0 explicitly)"
+    fail "failed to resolve latest release version for ${REPO} (you can set VERSION=v1.0.3 explicitly)"
   fi
   printf '%s' "$tag"
 }
