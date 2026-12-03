@@ -77,12 +77,12 @@ irm https://raw.githubusercontent.com/Jax-Lifu/clash-node-probe/main/install.ps1
 
 ```bash
 # macOS / Linux 指定版本或安装目录
-curl -fsSL https://raw.githubusercontent.com/Jax-Lifu/clash-node-probe/main/install.sh | VERSION=v1.0.3 INSTALL_DIR="$HOME/.local/bin" sh
+curl -fsSL https://raw.githubusercontent.com/Jax-Lifu/clash-node-probe/main/install.sh | VERSION=v1.1.0 INSTALL_DIR="$HOME/.local/bin" sh
 ```
 
 ```powershell
 # Windows 指定版本或安装目录
-$env:VERSION="v1.0.3"; $env:INSTALL_DIR="C:\Tools\clash-node-probe"; irm https://raw.githubusercontent.com/Jax-Lifu/clash-node-probe/main/install.ps1 | iex
+$env:VERSION="v1.1.0"; $env:INSTALL_DIR="C:\Tools\clash-node-probe"; irm https://raw.githubusercontent.com/Jax-Lifu/clash-node-probe/main/install.ps1 | iex
 ```
 
 ### 方式三：下载预编译二进制

@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-03
+
 ### 新增
 - 新增 `validate` 订阅预检，支持逐源统计、诊断行号、JSON 输出和用于 CI 的退出码。
 - 新增 `--switch-wins`。守护模式默认等待同一候选连续胜出两轮，当前节点确认不可用时立即切至合格候选。
@@ -76,7 +78,8 @@
   - 支持 Gemini 网页、Gemini API 与 Maven Central 可用性实测，输出中文宽字符对齐表格、综合推荐与 JSON 结果。
   - 内置带 `SHA256SUMS.txt` 强制校验的 `update` / `upgrade` 自更新子命令，并配置 6 平台 GitHub Actions CI/Release 流水线。
 
-[Unreleased]: https://github.com/Jax-Lifu/clash-node-probe/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/Jax-Lifu/clash-node-probe/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Jax-Lifu/clash-node-probe/compare/v1.0.3...v1.1.0
 [1.0.3]: https://github.com/Jax-Lifu/clash-node-probe/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/Jax-Lifu/clash-node-probe/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Jax-Lifu/clash-node-probe/compare/v1.0.0...v1.0.1
