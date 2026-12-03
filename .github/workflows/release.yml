@@ -41,6 +41,9 @@ jobs:
     name: Build & Publish Release
     needs: verify
     runs-on: ubuntu-latest
+    env:
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -87,11 +90,278 @@ jobs:
         run: |
           ./dist/clash-node-probe-linux-amd64 --version
 
+      - name: Build Debian Packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.version }}"
+          VER="${TAG#v}"
+          for deb_arch in amd64 arm64; do
+            DEB_DIR="dist/deb_${deb_arch}"
+            DEB_NAME="clash-node-probe_${VER}_${deb_arch}.deb"
+            mkdir -p "${DEB_DIR}/DEBIAN" "${DEB_DIR}/usr/bin"
+            install -m 755 "dist/clash-node-probe-linux-${deb_arch}" "${DEB_DIR}/usr/bin/clash-node-probe"
+            cat > "${DEB_DIR}/DEBIAN/control" <<EOF
+          Package: clash-node-probe
+          Version: ${VER}
+          Section: net
+          Priority: optional
+          Architecture: ${deb_arch}
+          Maintainer: ${GITHUB_REPOSITORY_OWNER}
+          Description: Cross-platform Clash/Mihomo node latency & real egress compliance probe CLI
+          EOF
+            sed -i 's/^          //' "${DEB_DIR}/DEBIAN/control"
+            dpkg-deb --build "${DEB_DIR}" "dist/${DEB_NAME}"
+            rm -rf "${DEB_DIR}"
+          done
+          ls -lh dist/*.deb
+
       - name: Generate SHA256SUMS.txt
         working-directory: dist
         run: |
-          sha256sum clash-node-probe-* > SHA256SUMS.txt
+          sha256sum clash-node-probe-* clash-node-probe_*.deb > SHA256SUMS.txt
           cat SHA256SUMS.txt
+
+      - name: Generate Package Manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.version }}"
+          VER="${TAG#v}"
+          REPO="${GITHUB_REPOSITORY}"
+          OWNER="${GITHUB_REPOSITORY_OWNER}"
+
+          lookup_sha() {
+            awk -v f="$1" '$2 == f {print $1}' dist/SHA256SUMS.txt
+          }
+
+          SHA_MAC_ARM=$(lookup_sha "clash-node-probe-darwin-arm64")
+          SHA_MAC_X64=$(lookup_sha "clash-node-probe-darwin-amd64")
+          SHA_LINUX_X64=$(lookup_sha "clash-node-probe-linux-amd64")
+          SHA_LINUX_ARM=$(lookup_sha "clash-node-probe-linux-arm64")
+          SHA_WIN_X64=$(lookup_sha "clash-node-probe-windows-amd64.exe")
+          SHA_WIN_ARM=$(lookup_sha "clash-node-probe-windows-arm64.exe")
+          SHA_WIN_X64_UPPER=$(printf '%s' "${SHA_WIN_X64}" | tr '[:lower:]' '[:upper:]')
+          SHA_WIN_ARM_UPPER=$(printf '%s' "${SHA_WIN_ARM}" | tr '[:lower:]' '[:upper:]')
+
+          cat > dist/clash-node-probe.rb <<'RUBY'
+          class ClashNodeProbe < Formula
+            desc "Cross-platform Clash/Mihomo node latency & real egress compliance probe CLI"
+            homepage "https://github.com/__REPO__"
+            version "__VER__"
+            license "MIT"
+
+            on_macos do
+              if Hardware::CPU.arm?
+                url "https://github.com/__REPO__/releases/download/__TAG__/clash-node-probe-darwin-arm64", using: :nounzip
+                sha256 "__SHA_MAC_ARM__"
+              else
+                url "https://github.com/__REPO__/releases/download/__TAG__/clash-node-probe-darwin-amd64", using: :nounzip
+                sha256 "__SHA_MAC_X64__"
+              end
+            end
+
+            on_linux do
+              if Hardware::CPU.arm?
+                url "https://github.com/__REPO__/releases/download/__TAG__/clash-node-probe-linux-arm64", using: :nounzip
+                sha256 "__SHA_LINUX_ARM__"
+              else
+                url "https://github.com/__REPO__/releases/download/__TAG__/clash-node-probe-linux-amd64", using: :nounzip
+                sha256 "__SHA_LINUX_X64__"
+              end
+            end
+
+            def install
+              bin.install Dir["clash-node-probe-*"].first => "clash-node-probe"
+            end
+
+            def caveats
+              <<~EOS
+                clash-node-probe automatically connects to a running Clash Verge instance
+                or downloads and caches mihomo on demand (no extra dependency required).
+              EOS
+            end
+
+            test do
+              assert_match version.to_s, shell_output("#{bin}/clash-node-probe --version")
+            end
+          end
+          RUBY
+          sed -i 's/^          //' dist/clash-node-probe.rb
+          sed -i "s|__REPO__|${REPO}|g; s|__TAG__|${TAG}|g; s|__VER__|${VER}|g; s|__SHA_MAC_ARM__|${SHA_MAC_ARM}|g; s|__SHA_MAC_X64__|${SHA_MAC_X64}|g; s|__SHA_LINUX_ARM__|${SHA_LINUX_ARM}|g; s|__SHA_LINUX_X64__|${SHA_LINUX_X64}|g" dist/clash-node-probe.rb
+
+          cat > dist/clash-node-probe.json <<'JSON'
+          {
+            "version": "__VER__",
+            "description": "Cross-platform Clash/Mihomo node latency & real egress compliance probe CLI",
+            "homepage": "https://github.com/__REPO__",
+            "license": "MIT",
+            "architecture": {
+              "64bit": {
+                "url": "https://github.com/__REPO__/releases/download/__TAG__/clash-node-probe-windows-amd64.exe",
+                "hash": "__SHA_WIN_X64__",
+                "bin": [
+                  [
+                    "clash-node-probe-windows-amd64.exe",
+                    "clash-node-probe"
+                  ]
+                ]
+              },
+              "arm64": {
+                "url": "https://github.com/__REPO__/releases/download/__TAG__/clash-node-probe-windows-arm64.exe",
+                "hash": "__SHA_WIN_ARM__",
+                "bin": [
+                  [
+                    "clash-node-probe-windows-arm64.exe",
+                    "clash-node-probe"
+                  ]
+                ]
+              }
+            },
+            "checkver": "github",
+            "autoupdate": {
+              "architecture": {
+                "64bit": {
+                  "url": "https://github.com/__REPO__/releases/download/v$version/clash-node-probe-windows-amd64.exe"
+                },
+                "arm64": {
+                  "url": "https://github.com/__REPO__/releases/download/v$version/clash-node-probe-windows-arm64.exe"
+                }
+              },
+              "hash": {
+                "url": "https://github.com/__REPO__/releases/download/v$version/SHA256SUMS.txt"
+              }
+            }
+          }
+          JSON
+          sed -i 's/^          //' dist/clash-node-probe.json
+          sed -i "s|__REPO__|${REPO}|g; s|__TAG__|${TAG}|g; s|__VER__|${VER}|g; s|__SHA_WIN_X64__|${SHA_WIN_X64}|g; s|__SHA_WIN_ARM__|${SHA_WIN_ARM}|g" dist/clash-node-probe.json
+
+          cat > dist/PKGBUILD <<'PKGBUILD'
+          pkgname=clash-node-probe-bin
+          pkgver=__VER__
+          pkgrel=1
+          pkgdesc="Cross-platform Clash/Mihomo node latency & real egress compliance probe CLI"
+          arch=('x86_64' 'aarch64')
+          url="https://github.com/__REPO__"
+          license=('MIT')
+          provides=('clash-node-probe')
+          conflicts=('clash-node-probe')
+          source_x86_64=("clash-node-probe-${pkgver}-x86_64::https://github.com/__REPO__/releases/download/v${pkgver}/clash-node-probe-linux-amd64")
+          source_aarch64=("clash-node-probe-${pkgver}-aarch64::https://github.com/__REPO__/releases/download/v${pkgver}/clash-node-probe-linux-arm64")
+          sha256sums_x86_64=('__SHA_LINUX_X64__')
+          sha256sums_aarch64=('__SHA_LINUX_ARM__')
+
+          package() {
+            install -Dm755 "${srcdir}/clash-node-probe-${pkgver}-${CARCH}" "${pkgdir}/usr/bin/clash-node-probe"
+          }
+          PKGBUILD
+          sed -i 's/^          //' dist/PKGBUILD
+          sed -i "s|__REPO__|${REPO}|g; s|__VER__|${VER}|g; s|__SHA_LINUX_X64__|${SHA_LINUX_X64}|g; s|__SHA_LINUX_ARM__|${SHA_LINUX_ARM}|g" dist/PKGBUILD
+
+          cat > dist/clash-node-probe.nuspec <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+            <metadata>
+              <id>clash-node-probe</id>
+              <version>__VER__</version>
+              <title>clash-node-probe</title>
+              <authors>__OWNER__</authors>
+              <owners>__OWNER__</owners>
+              <projectUrl>https://github.com/__REPO__</projectUrl>
+              <packageSourceUrl>https://github.com/__REPO__/tree/main/packaging/chocolatey</packageSourceUrl>
+              <licenseUrl>https://github.com/__REPO__/blob/main/LICENSE</licenseUrl>
+              <requireLicenseAcceptance>false</requireLicenseAcceptance>
+              <tags>clash mihomo proxy cli network benchmark</tags>
+              <summary>Cross-platform Clash/Mihomo node latency &amp; real egress compliance probe CLI</summary>
+              <description>clash-node-probe is a lightweight cross-platform CLI tool for concurrent Clash/Mihomo node latency benchmarking, multi-source real egress IP compliance verification, and Gemini/Maven availability probing.</description>
+            </metadata>
+            <files>
+              <file src="tools\**" target="tools" />
+            </files>
+          </package>
+          XML
+          sed -i 's/^          //' dist/clash-node-probe.nuspec
+          sed -i "s|__REPO__|${REPO}|g; s|__OWNER__|${OWNER}|g; s|__VER__|${VER}|g" dist/clash-node-probe.nuspec
+
+          cat > dist/chocolateyinstall.ps1 <<'PS1'
+          $ErrorActionPreference = 'Stop'
+
+          $toolsDir = "$(Split-Path -Parent $MyInvocation.MyCommand.Definition)"
+
+          $packageArgs = @{
+            packageName    = $env:ChocolateyPackageName
+            fileFullPath   = (Join-Path $toolsDir 'clash-node-probe.exe')
+            url64bit       = 'https://github.com/__REPO__/releases/download/__TAG__/clash-node-probe-windows-amd64.exe'
+            checksum64     = '__SHA_WIN_X64__'
+            checksumType64 = 'sha256'
+          }
+
+          Get-ChocolateyWebFile @packageArgs
+          PS1
+          sed -i 's/^          //' dist/chocolateyinstall.ps1
+          sed -i "s|__REPO__|${REPO}|g; s|__TAG__|${TAG}|g; s|__SHA_WIN_X64__|${SHA_WIN_X64}|g" dist/chocolateyinstall.ps1
+
+          cat > dist/Jax-Lifu.clash-node-probe.yaml <<'YAML'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
+
+          PackageIdentifier: Jax-Lifu.clash-node-probe
+          PackageVersion: __VER__
+          DefaultLocale: en-US
+          ManifestType: version
+          ManifestVersion: 1.28.0
+          YAML
+          sed -i 's/^          //' dist/Jax-Lifu.clash-node-probe.yaml
+          sed -i "s|__VER__|${VER}|g" dist/Jax-Lifu.clash-node-probe.yaml
+
+          cat > dist/Jax-Lifu.clash-node-probe.installer.yaml <<'YAML'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+          PackageIdentifier: Jax-Lifu.clash-node-probe
+          PackageVersion: __VER__
+          InstallerType: portable
+          Commands:
+            - clash-node-probe
+          Installers:
+            - Architecture: x64
+              InstallerUrl: https://github.com/__REPO__/releases/download/__TAG__/clash-node-probe-windows-amd64.exe
+              InstallerSha256: __SHA_WIN_X64_UPPER__
+            - Architecture: arm64
+              InstallerUrl: https://github.com/__REPO__/releases/download/__TAG__/clash-node-probe-windows-arm64.exe
+              InstallerSha256: __SHA_WIN_ARM_UPPER__
+          ManifestType: installer
+          ManifestVersion: 1.28.0
+          YAML
+          sed -i 's/^          //' dist/Jax-Lifu.clash-node-probe.installer.yaml
+          sed -i "s|__REPO__|${REPO}|g; s|__TAG__|${TAG}|g; s|__VER__|${VER}|g; s|__SHA_WIN_X64_UPPER__|${SHA_WIN_X64_UPPER}|g; s|__SHA_WIN_ARM_UPPER__|${SHA_WIN_ARM_UPPER}|g" dist/Jax-Lifu.clash-node-probe.installer.yaml
+
+          cat > dist/Jax-Lifu.clash-node-probe.locale.en-US.yaml <<'YAML'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+          PackageIdentifier: Jax-Lifu.clash-node-probe
+          PackageVersion: __VER__
+          PackageLocale: en-US
+          Publisher: __OWNER__
+          PublisherUrl: https://github.com/__OWNER__
+          PublisherSupportUrl: https://github.com/__REPO__/issues
+          PackageName: clash-node-probe
+          PackageUrl: https://github.com/__REPO__
+          License: MIT
+          LicenseUrl: https://github.com/__REPO__/blob/main/LICENSE
+          ShortDescription: Cross-platform Clash/Mihomo node latency & real egress compliance probe CLI
+          Moniker: clash-node-probe
+          Tags:
+            - clash
+            - mihomo
+            - proxy
+            - cli
+            - network
+            - benchmark
+          ManifestType: defaultLocale
+          ManifestVersion: 1.28.0
+          YAML
+          sed -i 's/^          //' dist/Jax-Lifu.clash-node-probe.locale.en-US.yaml
+          sed -i "s|__REPO__|${REPO}|g; s|__OWNER__|${OWNER}|g; s|__VER__|${VER}|g" dist/Jax-Lifu.clash-node-probe.locale.en-US.yaml
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -107,4 +377,98 @@ jobs:
             dist/clash-node-probe-linux-arm64
             dist/clash-node-probe-windows-amd64.exe
             dist/clash-node-probe-windows-arm64.exe
+            dist/clash-node-probe_*.deb
             dist/SHA256SUMS.txt
+            dist/clash-node-probe.rb
+            dist/clash-node-probe.json
+            dist/PKGBUILD
+            dist/clash-node-probe.nuspec
+            dist/chocolateyinstall.ps1
+            dist/Jax-Lifu.clash-node-probe.yaml
+            dist/Jax-Lifu.clash-node-probe.installer.yaml
+            dist/Jax-Lifu.clash-node-probe.locale.en-US.yaml
+
+      - name: Sync package manifests to main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.version }}"
+          REPO_DIR=$(mktemp -d)
+          trap 'rm -rf "${REPO_DIR}"' EXIT
+          git clone --branch main --single-branch "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "${REPO_DIR}"
+          mkdir -p \
+            "${REPO_DIR}/Formula" \
+            "${REPO_DIR}/bucket" \
+            "${REPO_DIR}/packaging/aur" \
+            "${REPO_DIR}/packaging/chocolatey/tools" \
+            "${REPO_DIR}/packaging/winget"
+          cp dist/clash-node-probe.rb "${REPO_DIR}/Formula/clash-node-probe.rb"
+          cp dist/clash-node-probe.json "${REPO_DIR}/bucket/clash-node-probe.json"
+          cp dist/PKGBUILD "${REPO_DIR}/packaging/aur/PKGBUILD"
+          cp dist/clash-node-probe.nuspec "${REPO_DIR}/packaging/chocolatey/clash-node-probe.nuspec"
+          cp dist/chocolateyinstall.ps1 "${REPO_DIR}/packaging/chocolatey/tools/chocolateyinstall.ps1"
+          cp dist/Jax-Lifu.clash-node-probe.yaml "${REPO_DIR}/packaging/winget/Jax-Lifu.clash-node-probe.yaml"
+          cp dist/Jax-Lifu.clash-node-probe.installer.yaml "${REPO_DIR}/packaging/winget/Jax-Lifu.clash-node-probe.installer.yaml"
+          cp dist/Jax-Lifu.clash-node-probe.locale.en-US.yaml "${REPO_DIR}/packaging/winget/Jax-Lifu.clash-node-probe.locale.en-US.yaml"
+          cd "${REPO_DIR}"
+          if ! git diff --quiet -- Formula/clash-node-probe.rb bucket/clash-node-probe.json packaging/aur/PKGBUILD packaging/chocolatey/ packaging/winget/; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add \
+              Formula/clash-node-probe.rb \
+              bucket/clash-node-probe.json \
+              packaging/aur/PKGBUILD \
+              packaging/chocolatey/clash-node-probe.nuspec \
+              packaging/chocolatey/tools/chocolateyinstall.ps1 \
+              packaging/winget/Jax-Lifu.clash-node-probe.yaml \
+              packaging/winget/Jax-Lifu.clash-node-probe.installer.yaml \
+              packaging/winget/Jax-Lifu.clash-node-probe.locale.en-US.yaml
+            git commit -m "chore(release): sync ${TAG} package manifests [skip ci]"
+            git push origin main
+          fi
+
+      - name: Sync Formula to homebrew-tap
+        if: ${{ env.HOMEBREW_TAP_TOKEN != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.version }}"
+          TAP_REPO="${{ vars.HOMEBREW_TAP_REPO || 'qytech/homebrew-tap' }}"
+          TAP_DIR=$(mktemp -d)
+          trap 'rm -rf "${TAP_DIR}"' EXIT
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${TAP_REPO}.git" "${TAP_DIR}"
+          mkdir -p "${TAP_DIR}/Formula"
+          cp dist/clash-node-probe.rb "${TAP_DIR}/Formula/clash-node-probe.rb"
+          cd "${TAP_DIR}"
+          if ! git diff --quiet -- Formula/clash-node-probe.rb; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add Formula/clash-node-probe.rb
+            git commit -m "clash-node-probe ${TAG}"
+            git push origin main
+          fi
+
+      - name: Warn if HOMEBREW_TAP_TOKEN is not configured
+        if: ${{ env.HOMEBREW_TAP_TOKEN == '' }}
+        shell: bash
+        run: |
+          TAG="${{ steps.meta.outputs.version }}"
+          TAP_REPO="${{ vars.HOMEBREW_TAP_REPO || 'qytech/homebrew-tap' }}"
+          echo "::warning::HOMEBREW_TAP_TOKEN is not set; skipped syncing Formula/clash-node-probe.rb to ${TAP_REPO} (macOS & Linux Homebrew users will not see ${TAG} until synced)."
+
+      - name: Publish to WinGet
+        if: ${{ env.WINGET_TOKEN != '' }}
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: Jax-Lifu.clash-node-probe
+          installers-regex: 'windows-(amd64|arm64)\.exe$'
+          token: ${{ env.WINGET_TOKEN }}
+
+      - name: Notice if WINGET_TOKEN is not configured
+        if: ${{ env.WINGET_TOKEN == '' }}
+        shell: bash
+        run: |
+          TAG="${{ steps.meta.outputs.version }}"
+          echo "::notice::WINGET_TOKEN is not set; skipped automatic WinGet submission for ${TAG}."

@@ -16,7 +16,41 @@
 
 ## 安装
 
-### 方式一：一键安装脚本（推荐）
+### 方式一：包管理器安装
+
+**macOS / Linux：**
+
+- **Homebrew**（支持 macOS Apple Silicon / Intel 与 Linux x86_64 / ARM64）：
+  ```bash
+  brew install qytech/tap/clash-node-probe
+  ```
+- **Debian / Ubuntu**（从 [GitHub Releases](../../releases) 下载 `.deb`，支持 `amd64` 与 `arm64`）：
+  ```bash
+  sudo apt install ./clash-node-probe_1.0.3_amd64.deb   # 或 clash-node-probe_1.0.3_arm64.deb
+  ```
+- **Arch Linux**（使用 [packaging/aur/PKGBUILD](packaging/aur/PKGBUILD) 或 Release 附带的 `PKGBUILD`）：
+  ```bash
+  makepkg -si
+  ```
+
+**Windows：**
+
+- **Scoop**（支持 Windows x64 / ARM64，仓库自带 [bucket/clash-node-probe.json](bucket/clash-node-probe.json)）：
+  ```powershell
+  scoop install https://raw.githubusercontent.com/Jax-Lifu/clash-node-probe/main/bucket/clash-node-probe.json
+  # 如需通过 bucket 追踪更新，也可使用:
+  # scoop bucket add clash-node-probe https://github.com/Jax-Lifu/clash-node-probe && scoop install clash-node-probe/clash-node-probe
+  ```
+- **WinGet**（清单位于 [packaging/winget/](packaging/winget/)）：
+  ```powershell
+  winget install --id Jax-Lifu.clash-node-probe --exact --source winget
+  ```
+- **Chocolatey**（包定义位于 [packaging/chocolatey/](packaging/chocolatey/)）：
+  ```powershell
+  choco install clash-node-probe
+  ```
+
+### 方式二：一键安装脚本
 
 自动识别系统与 CPU 架构，从 GitHub Releases 下载并校验 `SHA256SUMS.txt` 后安装：
 
@@ -44,7 +78,7 @@ curl -fsSL https://raw.githubusercontent.com/Jax-Lifu/clash-node-probe/main/inst
 $env:VERSION="v1.0.3"; $env:INSTALL_DIR="C:\Tools\clash-node-probe"; irm https://raw.githubusercontent.com/Jax-Lifu/clash-node-probe/main/install.ps1 | iex
 ```
 
-### 方式二：下载预编译二进制
+### 方式三：下载预编译二进制
 
 前往仓库 [GitHub Releases](../../releases) 下载对应平台的可执行文件：
 
@@ -61,7 +95,7 @@ mv clash-node-probe-darwin-arm64 /usr/local/bin/clash-node-probe
 clash-node-probe --version
 ```
 
-### 方式三：源码编译
+### 方式四：源码编译
 
 需要 Go 1.23+：
 
@@ -71,6 +105,8 @@ cd clash-node-probe
 make build
 ./dist/clash-node-probe --version
 ```
+
+> 若通过 Homebrew / Scoop / WinGet / Chocolatey / apt / pacman 安装，建议优先使用对应包管理器升级（如 `brew upgrade clash-node-probe`、`scoop update clash-node-probe`、`winget upgrade Jax-Lifu.clash-node-probe`、`choco upgrade clash-node-probe`）；使用一键脚本或预编译二进制安装时可直接使用 `clash-node-probe update`。
 
 ## 快速开始
 

@@ -1,0 +1,17 @@
+pkgname=clash-node-probe-bin
+pkgver=1.0.3
+pkgrel=1
+pkgdesc="Cross-platform Clash/Mihomo node latency & real egress compliance probe CLI"
+arch=('x86_64' 'aarch64')
+url="https://github.com/Jax-Lifu/clash-node-probe"
+license=('MIT')
+provides=('clash-node-probe')
+conflicts=('clash-node-probe')
+source_x86_64=("clash-node-probe-${pkgver}-x86_64::https://github.com/Jax-Lifu/clash-node-probe/releases/download/v${pkgver}/clash-node-probe-linux-amd64")
+source_aarch64=("clash-node-probe-${pkgver}-aarch64::https://github.com/Jax-Lifu/clash-node-probe/releases/download/v${pkgver}/clash-node-probe-linux-arm64")
+sha256sums_x86_64=('6e3a6e777b418be05e9566522593133fb553c705288e4e953e391f3578d357e9')
+sha256sums_aarch64=('23a5a68754453a287b65f392e5ddc4faad422152180253c92beff4ab7eeb6f56')
+
+package() {
+  install -Dm755 "${srcdir}/clash-node-probe-${pkgver}-${CARCH}" "${pkgdir}/usr/bin/clash-node-probe"
+}

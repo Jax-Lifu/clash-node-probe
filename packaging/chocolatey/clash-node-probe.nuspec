@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>clash-node-probe</id>
+    <version>1.0.3</version>
+    <title>clash-node-probe</title>
+    <authors>Jax-Lifu</authors>
+    <owners>Jax-Lifu</owners>
+    <projectUrl>https://github.com/Jax-Lifu/clash-node-probe</projectUrl>
+    <packageSourceUrl>https://github.com/Jax-Lifu/clash-node-probe/tree/main/packaging/chocolatey</packageSourceUrl>
+    <licenseUrl>https://github.com/Jax-Lifu/clash-node-probe/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <tags>clash mihomo proxy cli network benchmark</tags>
+    <summary>Cross-platform Clash/Mihomo node latency &amp; real egress compliance probe CLI</summary>
+    <description>clash-node-probe is a lightweight cross-platform CLI tool for concurrent Clash/Mihomo node latency benchmarking, multi-source real egress IP compliance verification, and Gemini/Maven availability probing.</description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

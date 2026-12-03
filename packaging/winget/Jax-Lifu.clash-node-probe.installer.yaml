@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+PackageIdentifier: Jax-Lifu.clash-node-probe
+PackageVersion: 1.0.3
+InstallerType: portable
+Commands:
+  - clash-node-probe
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Jax-Lifu/clash-node-probe/releases/download/v1.0.3/clash-node-probe-windows-amd64.exe
+    InstallerSha256: 0F40694EF21751256D733FCE03747E838C97BC7E83AAB75B2FDC729242083E7F
+  - Architecture: arm64
+    InstallerUrl: https://github.com/Jax-Lifu/clash-node-probe/releases/download/v1.0.3/clash-node-probe-windows-arm64.exe
+    InstallerSha256: 61A3424A37534212D8A519451A7CFE9CD6C0792F1C97FDC1374C206C92B1D83E
+ManifestType: installer
+ManifestVersion: 1.28.0

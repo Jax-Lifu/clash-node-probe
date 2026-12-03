@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+PackageIdentifier: Jax-Lifu.clash-node-probe
+PackageVersion: 1.0.3
+PackageLocale: en-US
+Publisher: Jax-Lifu
+PublisherUrl: https://github.com/Jax-Lifu
+PublisherSupportUrl: https://github.com/Jax-Lifu/clash-node-probe/issues
+PackageName: clash-node-probe
+PackageUrl: https://github.com/Jax-Lifu/clash-node-probe
+License: MIT
+LicenseUrl: https://github.com/Jax-Lifu/clash-node-probe/blob/main/LICENSE
+ShortDescription: Cross-platform Clash/Mihomo node latency & real egress compliance probe CLI
+Moniker: clash-node-probe
+Tags:
+  - clash
+  - mihomo
+  - proxy
+  - cli
+  - network
+  - benchmark
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

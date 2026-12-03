@@ -27,9 +27,14 @@
 | `proc_unix.go` / `proc_windows.go` | 分平台子进程优雅退出与强制终止（使用 `//go:build` 标签隔离） |
 | `VERSION` | 默认版本号单一来源（例如 `v1.0.0`），本地未打 Git Tag 时由 `Makefile` 读取 |
 | `install.sh` / `install.ps1` | macOS/Linux 与 Windows 一键安装脚本，自动识别架构并校验 `SHA256SUMS.txt` |
+| `Formula/clash-node-probe.rb` | Homebrew Formula（macOS/Linux `arm64`/`amd64`） |
+| `bucket/clash-node-probe.json` | Scoop Bucket 清单（Windows `64bit`/`arm64`） |
+| `packaging/aur/PKGBUILD` | Arch Linux AUR (`clash-node-probe-bin`) 构建清单 |
+| `packaging/chocolatey/` | Chocolatey `.nuspec` 与 `chocolateyinstall.ps1` 安装清单 |
+| `packaging/winget/` | WinGet (`Jax-Lifu.clash-node-probe`) 多文件清单 |
 | `Makefile` | 本地测试、`vet`、多平台交叉编译及 Linux/Windows UPX 压缩 |
 | `.github/workflows/ci.yml` | PR / Push 的格式检查、静态检查、竞态测试与 6 平台交叉编译校验 |
-| `.github/workflows/release.yml` | 推送 `v*` 标签或手动触发的 6 平台构建、`SHA256SUMS.txt` 生成与 Release 发布 |
+| `.github/workflows/release.yml` | 推送 `v*` 标签或手动触发的 6 平台构建、`.deb` 打包、`SHA256SUMS.txt` 生成、Release 发布及包管理器清单自动同步 |
 
 ## 常用开发与验证命令
 
