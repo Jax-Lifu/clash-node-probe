@@ -1,26 +1,26 @@
 {
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Cross-platform Clash/Mihomo node latency & real egress compliance probe CLI",
   "homepage": "https://github.com/Jax-Lifu/clash-node-probe",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/Jax-Lifu/clash-node-probe/releases/download/v1.0.3/clash-node-probe-windows-amd64.exe",
-      "hash": "0f40694ef21751256d733fce03747e838c97bc7e83aab75b2fdc729242083e7f",
+      "url": "https://github.com/Jax-Lifu/clash-node-probe/releases/download/v1.1.0/clash-node-probe-windows-amd64.exe",
+      "hash": "568d35696cb6c33401dab80f42e75f0d6b9faa25d1e0d6499fe3d8d64203b8c5",
       "bin": [
         [
-          "clash-node-probe-windows-amd64.exe",
-          "clash-node-probe"
+"clash-node-probe-windows-amd64.exe",
+"clash-node-probe"
         ]
       ]
     },
     "arm64": {
-      "url": "https://github.com/Jax-Lifu/clash-node-probe/releases/download/v1.0.3/clash-node-probe-windows-arm64.exe",
-      "hash": "61a3424a37534212d8a519451a7cfe9cd6c0792f1c97fdc1374c206c92b1d83e",
+      "url": "https://github.com/Jax-Lifu/clash-node-probe/releases/download/v1.1.0/clash-node-probe-windows-arm64.exe",
+      "hash": "4f0e7186c88a6f235fe82dd94e2327751ef78c7e83e3558cb8a7f449d6ff337e",
       "bin": [
         [
-          "clash-node-probe-windows-arm64.exe",
-          "clash-node-probe"
+"clash-node-probe-windows-arm64.exe",
+"clash-node-probe"
         ]
       ]
     }
