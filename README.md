@@ -1,6 +1,11 @@
 # clash-node-probe
 
-一个轻量、跨平台的 Clash / Mihomo 节点批量测速与真实出口合规探测 CLI 工具，支持 macOS、Linux 与 Windows。
+[![Release](https://img.shields.io/github/v/release/Jax-Lifu/clash-node-probe?sort=semver)](https://github.com/Jax-Lifu/clash-node-probe/releases)
+[![CI](https://github.com/Jax-Lifu/clash-node-probe/actions/workflows/ci.yml/badge.svg)](https://github.com/Jax-Lifu/clash-node-probe/actions/workflows/ci.yml)
+[![Go Version](https://img.shields.io/badge/Go-1.23%2B-00ADD8?logo=go)](go.mod)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+一个轻量、跨平台的 Clash / Mihomo 节点批量测速与真实出口合规探测 CLI 工具，支持 macOS、Linux 与 Windows。查看完整版本记录请前往 [更新日志](CHANGELOG.md)。
 
 ## 核心特性
 
@@ -23,8 +28,10 @@
 - **Homebrew**（支持 macOS Apple Silicon / Intel 与 Linux x86_64 / ARM64）：
   ```bash
   brew install qytech/tap/clash-node-probe
+  # 如尚未同步至 qytech/tap，也可直接从本仓库 Formula 安装：
+  # brew tap jax-lifu/clash-node-probe https://github.com/Jax-Lifu/clash-node-probe && brew install jax-lifu/clash-node-probe/clash-node-probe
   ```
-- **Debian / Ubuntu**（从 [GitHub Releases](../../releases) 下载 `.deb`，支持 `amd64` 与 `arm64`）：
+- **Debian / Ubuntu**（从 [GitHub Releases](https://github.com/Jax-Lifu/clash-node-probe/releases) 下载 `.deb`，支持 `amd64` 与 `arm64`）：
   ```bash
   sudo apt install ./clash-node-probe_1.0.3_amd64.deb   # 或 clash-node-probe_1.0.3_arm64.deb
   ```
@@ -80,7 +87,7 @@ $env:VERSION="v1.0.3"; $env:INSTALL_DIR="C:\Tools\clash-node-probe"; irm https:/
 
 ### 方式三：下载预编译二进制
 
-前往仓库 [GitHub Releases](../../releases) 下载对应平台的可执行文件：
+前往仓库 [GitHub Releases](https://github.com/Jax-Lifu/clash-node-probe/releases) 下载对应平台的可执行文件：
 
 - macOS Apple Silicon：`clash-node-probe-darwin-arm64`
 - macOS Intel：`clash-node-probe-darwin-amd64`
@@ -100,7 +107,7 @@ clash-node-probe --version
 需要 Go 1.23+：
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/Jax-Lifu/clash-node-probe.git
 cd clash-node-probe
 make build
 ./dist/clash-node-probe --version
@@ -190,12 +197,16 @@ make build
 make build-all
 ```
 
-推送版本标签后，GitHub Actions（`.github/workflows/release.yml`）会自动完成测试、6 平台构建、`SHA256SUMS.txt` 生成与 Release 发布：
+推送版本标签后，GitHub Actions（`.github/workflows/release.yml`）会自动完成测试、6 平台构建、`.deb` 打包、`SHA256SUMS.txt` 生成、Release 发布及包管理器清单同步：
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
+
+## 更新日志
+
+详细版本变更记录请查看 [CHANGELOG.md](CHANGELOG.md) 与 [GitHub Releases](https://github.com/Jax-Lifu/clash-node-probe/releases)。
 
 ## License
 
