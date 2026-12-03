@@ -71,18 +71,20 @@ func NormalizeCountryCode(code string) string {
 	return up
 }
 
-// IsISORegionCode 判断是否为有效 2 位地区代码（排除 XX / GOOGLE / CLOUDFLARE 等非国家标签）。
+// ISO 3166-1 alpha-2，来自 IANA tzdata 的 iso3166.tab。
+const isoRegions = " AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ " +
+	"BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR " +
+	"CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR " +
+	"GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU " +
+	"ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ " +
+	"LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ " +
+	"MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF " +
+	"PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI " +
+	"SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR " +
+	"TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW "
+
 func IsISORegionCode(code string) bool {
-	if len(code) != 2 || code == "XX" {
-		return false
-	}
-	for i := 0; i < 2; i++ {
-		ch := code[i]
-		if ch < 'A' || ch > 'Z' {
-			return false
-		}
-	}
-	return true
+	return len(code) == 2 && strings.Contains(isoRegions, " "+code+" ")
 }
 
 // ValidatePublicIP 校验字符串是否为合法的全局公网单播 IP。
@@ -132,168 +134,147 @@ type EgressVerdict struct {
 	CheckLabel string
 }
 
-// EvaluateEgressCompliance 综合多源探测结果（AWS/Cloudflare + 本地 Country.mmdb + Google 真实地区判定）
-// 判定出口 IP 是否合规（公网、非中国，且默认非港澳台）。
-func EvaluateEgressCompliance(
-	observedIPs []string,
-	invalidReasons []string,
-	onlineCodes []string,
-	mmdbCodes []string,
-	googleCode string,
-	allowHKMOTW bool,
-) EgressVerdict {
-	displayIP := "?"
-	if len(observedIPs) > 0 {
-		displayIP = observedIPs[0]
-	}
+// EgressObservation 保存同一个公网 IP 的在线归属证据与本地 MMDB 结果。
+type EgressObservation struct {
+	IP     string   `json:"ip,omitempty"`
+	Online []string `json:"online_regions,omitempty"`
+	MMDB   string   `json:"mmdb_region,omitempty"`
+}
 
-	mmdbNorm := uniqueNonEmptyNormalized(mmdbCodes)
-	onlineNorm := uniqueNonEmptyNormalized(onlineCodes)
-	googleNorm := NormalizeCountryCode(googleCode)
-	mmdbLocStr := "-"
-	if len(mmdbNorm) > 0 {
-		mmdbLocStr = strings.Join(mmdbNorm, "/")
-	}
-	googleLocStr := "-"
-	if googleNorm != "" {
-		googleLocStr = googleNorm
-	}
-
-	if len(invalidReasons) > 0 {
-		return EgressVerdict{
-			DisplayLoc: "?",
-			DisplayIP:  displayIP,
-			MmdbLoc:    mmdbLocStr,
-			GoogleLoc:  googleLocStr,
-			OK:         false,
-			CheckLabel: fmt.Sprintf("FAIL(%s)", invalidReasons[0]),
+func (o EgressObservation) region() string {
+	for _, cc := range o.Online {
+		if IsISORegionCode(cc) {
+			return cc
 		}
 	}
-
-	if len(observedIPs) == 0 {
-		return EgressVerdict{
-			DisplayLoc: "?",
-			DisplayIP:  "?",
-			MmdbLoc:    mmdbLocStr,
-			GoogleLoc:  googleLocStr,
-			OK:         false,
-			CheckLabel: "FAIL(未知IP)",
-		}
+	if IsISORegionCode(o.MMDB) {
+		return o.MMDB
 	}
+	return ""
+}
 
-	for _, c := range mmdbNorm {
-		if c == "PRIVATE" {
-			return EgressVerdict{
-				DisplayLoc: "?",
-				DisplayIP:  displayIP,
-				MmdbLoc:    mmdbLocStr,
-				GoogleLoc:  googleLocStr,
-				OK:         false,
-				CheckLabel: "FAIL(非公网IP)",
-			}
-		}
-	}
+type egressEvidence struct {
+	exits           []EgressObservation
+	invalid         []string
+	unpairedRegions []string
+}
 
-	allCodes := uniqueStrings(append(append([]string{}, onlineNorm...), mmdbNorm...))
-	if googleNorm != "" {
-		allCodes = uniqueStrings(append(allCodes, googleNorm))
-	}
-	var isoCodes []string
-	for _, c := range allCodes {
-		if IsISORegionCode(c) {
-			isoCodes = append(isoCodes, c)
+func (e *egressEvidence) record(rawIP, country string, mmdb *MmdbReader) {
+	rawIP, _, _ = strings.Cut(strings.TrimSpace(rawIP), "\n")
+	rawIP = strings.TrimSpace(rawIP)
+	ip, reason := ValidatePublicIP(rawIP)
+	country = NormalizeCountryCode(country)
+	if ip == "" {
+		// 未携带可用 IP 的地区信号可以否决受限地区，不能为另一个 IP 证明归属。
+		if IsISORegionCode(country) && !containsStr(e.unpairedRegions, country) {
+			e.unpairedRegions = append(e.unpairedRegions, country)
 		}
-	}
-
-	displayLoc := "?"
-	if len(isoCodes) > 0 {
-		displayLoc = isoCodes[0]
-	} else if len(allCodes) > 0 {
-		displayLoc = allCodes[0]
-	}
-
-	// 1. 任何观测出口 IP、本地 MMDB 或 Google 地理库识别为中国 (CN) 一律拦截
-	if containsStr(allCodes, "CN") {
-		reason := "FAIL(中国IP)"
-		if googleNorm == "CN" && !containsStr(onlineNorm, "CN") && !containsStr(mmdbNorm, "CN") {
-			reason = "FAIL(Google送中:CN)"
-		} else if len(uniqueStrings(observedIPs)) > 1 || (len(uniqueStrings(isoCodes)) > 1 && isoCodes[0] != "CN") {
-			reason = "FAIL(分流含中国IP)"
+		if rawIP != "" && reason != "格式无效" {
+			e.invalid = append(e.invalid, reason)
 		}
-		locLabel := "CN"
-		if displayLoc != "CN" && displayLoc != "?" {
-			locLabel = displayLoc + "/CN"
-		}
-		return EgressVerdict{
-			DisplayLoc: locLabel,
-			DisplayIP:  displayIP,
-			MmdbLoc:    mmdbLocStr,
-			GoogleLoc:  googleLocStr,
-			OK:         false,
-			CheckLabel: reason,
-		}
+		return
 	}
-
-	// 2. 默认拦截真实出口（或 Google 视角）落在香港/澳门/台湾 (HK/MO/TW) 的节点
-	if !allowHKMOTW {
-		for _, blocked := range []string{"HK", "MO", "TW"} {
-			if containsStr(allCodes, blocked) {
-				reason := fmt.Sprintf("FAIL(港澳台IP:%s)", blocked)
-				if googleNorm == blocked && !containsStr(onlineNorm, blocked) && !containsStr(mmdbNorm, blocked) {
-					reason = fmt.Sprintf("FAIL(Google判定:%s)", blocked)
-				}
-				locLabel := blocked
-				if displayLoc != blocked && displayLoc != "?" {
-					locLabel = displayLoc + "/" + blocked
-				}
-				return EgressVerdict{
-					DisplayLoc: locLabel,
-					DisplayIP:  displayIP,
-					MmdbLoc:    mmdbLocStr,
-					GoogleLoc:  googleLocStr,
-					OK:         false,
-					CheckLabel: reason,
-				}
-			}
-		}
+	idx := 0
+	for idx < len(e.exits) && e.exits[idx].IP != ip {
+		idx++
 	}
-
-	// 3. 必须至少有一个权威来源确认了具体的非中国 2 位国家/地区代码
-	if len(isoCodes) == 0 {
-		return EgressVerdict{
-			DisplayLoc: displayLoc,
-			DisplayIP:  displayIP,
-			MmdbLoc:    mmdbLocStr,
-			GoogleLoc:  googleLocStr,
-			OK:         false,
-			CheckLabel: "FAIL(归属地未知)",
+	if idx == len(e.exits) {
+		o := EgressObservation{IP: ip}
+		if mmdb != nil {
+			o.MMDB = NormalizeCountryCode(mmdb.CountryCode(ip))
 		}
+		e.exits = append(e.exits, o)
 	}
-
-	return EgressVerdict{
-		DisplayLoc: displayLoc,
-		DisplayIP:  displayIP,
-		MmdbLoc:    mmdbLocStr,
-		GoogleLoc:  googleLocStr,
-		OK:         true,
-		CheckLabel: "PASS",
+	if IsISORegionCode(country) && !containsStr(e.exits[idx].Online, country) {
+		e.exits[idx].Online = append(e.exits[idx].Online, country)
 	}
 }
 
-func uniqueNonEmptyNormalized(items []string) []string {
-	var out []string
-	seen := make(map[string]struct{}, len(items))
-	for _, it := range items {
-		norm := NormalizeCountryCode(it)
-		if norm == "" {
-			continue
-		}
-		if _, ok := seen[norm]; !ok {
-			seen[norm] = struct{}{}
-			out = append(out, norm)
+func (e *egressEvidence) needsFallback() bool {
+	if len(e.invalid) > 0 {
+		return false
+	}
+	for _, exit := range e.exits {
+		if exit.region() == "" && exit.MMDB != "PRIVATE" {
+			return true
 		}
 	}
-	return out
+	return len(e.exits) == 0
+}
+
+// EvaluateEgressCompliance 将受限地区优先判为失败，再检查是否每个公网 IP 都有地区证据。
+func EvaluateEgressCompliance(evidence egressEvidence, googleCode string, allowHKMOTW bool) EgressVerdict {
+	exits := evidence.exits
+	v := EgressVerdict{DisplayLoc: "?", DisplayIP: "?", MmdbLoc: "-", GoogleLoc: "-"}
+	if len(exits) > 0 {
+		v.DisplayIP = exits[0].IP
+		if cc := exits[0].region(); cc != "" {
+			v.DisplayLoc = cc
+		}
+	}
+	google := NormalizeCountryCode(googleCode)
+	if google != "" {
+		v.GoogleLoc = google
+	}
+	online := append([]string(nil), evidence.unpairedRegions...)
+	var local []string
+	missing := 0
+	for _, exit := range exits {
+		online = append(online, exit.Online...)
+		local = append(local, exit.MMDB)
+		if exit.region() == "" {
+			missing++
+		}
+	}
+	local = uniqueStrings(local)
+	if len(local) > 0 {
+		v.MmdbLoc = strings.Join(local, "/")
+	}
+	if len(evidence.invalid) > 0 {
+		v.CheckLabel = fmt.Sprintf("FAIL(%s)", evidence.invalid[0])
+		return v
+	}
+	if containsStr(local, "PRIVATE") {
+		v.CheckLabel = "FAIL(非公网IP)"
+		return v
+	}
+	for _, restricted := range []string{"CN", "HK", "MO", "TW"} {
+		if restricted != "CN" && allowHKMOTW {
+			continue
+		}
+		direct := containsStr(online, restricted) || containsStr(local, restricted)
+		if !direct && google != restricted {
+			continue
+		}
+		switch {
+		case !direct && restricted == "CN":
+			v.CheckLabel = "FAIL(Google送中:CN)"
+		case !direct:
+			v.CheckLabel = fmt.Sprintf("FAIL(Google判定:%s)", restricted)
+		case restricted == "CN" && (len(exits) > 1 || v.DisplayLoc != "CN"):
+			v.CheckLabel = "FAIL(分流含中国IP)"
+		case restricted == "CN":
+			v.CheckLabel = "FAIL(中国IP)"
+		default:
+			v.CheckLabel = fmt.Sprintf("FAIL(港澳台IP:%s)", restricted)
+		}
+		if v.DisplayLoc == "?" {
+			v.DisplayLoc = restricted
+		} else if v.DisplayLoc != restricted {
+			v.DisplayLoc += "/" + restricted
+		}
+		return v
+	}
+	switch {
+	case len(exits) == 0:
+		v.CheckLabel = "UNVERIFIED(未知IP)"
+	case missing > 0:
+		v.CheckLabel = fmt.Sprintf("UNVERIFIED(%d个出口归属未知)", missing)
+	default:
+		v.OK = true
+		v.CheckLabel = "PASS"
+	}
+	return v
 }
 
 func uniqueStrings(items []string) []string {

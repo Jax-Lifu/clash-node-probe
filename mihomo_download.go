@@ -163,9 +163,23 @@ func isDirWritable(dir string) bool {
 	return true
 }
 
+func isPackageManagerManagedExe(exePath string, goos string) bool {
+	pm, _ := detectPackageManager(exePath, goos)
+	return pm != ""
+}
+
 func resolveMihomoDownloadDir() (string, error) {
-	if exeDir := executableDir(); exeDir != "" && isDirWritable(exeDir) {
-		return exeDir, nil
+	managed := false
+	if exePath, err := os.Executable(); err == nil {
+		if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
+			exePath = resolved
+		}
+		managed = isPackageManagerManagedExe(exePath, runtime.GOOS)
+	}
+	if !managed {
+		if exeDir := executableDir(); exeDir != "" && isDirWritable(exeDir) {
+			return exeDir, nil
+		}
 	}
 	if cacheDir := defaultMihomoCacheDir(); cacheDir != "" {
 		if err := os.MkdirAll(cacheDir, 0o755); err == nil && isDirWritable(cacheDir) {
@@ -179,8 +193,8 @@ func resolveMihomoDownloadDir() (string, error) {
 }
 
 // EnsureMihomoBinary 检查指定 mihomo 路径是否存在；若不存在且允许自动下载，
-// 则自动从 MetaCubeX/mihomo 最新 Release 下载并解压到当前程序同目录（不可写时回退到用户缓存目录）。
-func EnsureMihomoBinary(ctx context.Context, configuredPath string, autoDownload bool) (string, error) {
+// 则自动从 MetaCubeX/mihomo 最新 Release 下载并解压到当前程序同目录（包管理器托管或不可写时回退到用户缓存目录）。
+func EnsureMihomoBinary(ctx context.Context, configuredPath string, autoDownload bool, proxyAddr string) (string, error) {
 	if configuredPath != "" {
 		if st, err := os.Stat(configuredPath); err == nil && !st.IsDir() {
 			return configuredPath, nil
@@ -212,9 +226,9 @@ func EnsureMihomoBinary(ctx context.Context, configuredPath string, autoDownload
 	}
 	dstPath := filepath.Join(targetDir, binName)
 
-	cli := &http.Client{
-		Transport: http.DefaultTransport.(*http.Transport).Clone(),
-		Timeout:   180 * time.Second,
+	cli, err := newUpdateHTTPClient(proxyAddr, 180*time.Second)
+	if err != nil {
+		return "", err
 	}
 
 	fmt.Fprintf(os.Stderr, "[提示] 未检测到 Clash Verge 或 mihomo 内核，正在自动获取 MetaCubeX/mihomo 最新版本...\n")

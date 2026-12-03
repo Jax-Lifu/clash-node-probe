@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -13,60 +14,23 @@ import (
 // ParseProxyDefinitions 自动识别并解析 Clash YAML、Base64 编码节点列表或明文多协议 URI 订阅。
 // 支持协议：vless://, vmess://, ss://, trojan://, hysteria2://, hy2://
 func ParseProxyDefinitions(raw []byte) (map[string]map[string]any, error) {
-	// 1. 优先尝试标准 Clash YAML（包含 proxies: 列表）
-	if defs, err := loadProxyDefinitionsFromBytes(raw); err == nil && len(defs) > 0 {
-		return defs, nil
+	r := subscriptionReader{defs: make(map[string]map[string]any)}
+	r.parse(raw, "", 0)
+	if len(r.defs) == 0 {
+		return nil, fmt.Errorf("未解析到有效代理节点")
 	}
-
-	// 2. 尝试按明文 URI 行或 Base64 编码的 URI 列表解析
-	text := strings.TrimSpace(string(raw))
-	text = strings.TrimPrefix(text, "\uFEFF") // 去除 UTF-8 BOM
-	if text == "" {
-		return nil, fmt.Errorf("订阅内容为空")
-	}
-
-	lines := extractURILines(text)
-	if len(lines) == 0 {
-		if decoded, ok := decodeBase64Flexible(text); ok {
-			// 解码后也有可能是 Base64 包装的 Clash YAML
-			if defs, err := loadProxyDefinitionsFromBytes([]byte(decoded)); err == nil && len(defs) > 0 {
-				return defs, nil
-			}
-			lines = extractURILines(decoded)
-		}
-	}
-
-	if len(lines) == 0 {
-		return nil, fmt.Errorf("未识别到有效的 Clash YAML proxies 或 vless/vmess/ss/trojan/hy2 节点")
-	}
-
-	defs := make(map[string]map[string]any, len(lines))
-	for _, line := range lines {
-		proxy, err := parseProxyURI(line)
-		if err != nil || proxy == nil {
-			continue
-		}
-		name, _ := proxy["name"].(string)
-		name = strings.TrimSpace(name)
-		if name == "" {
-			server, _ := proxy["server"].(string)
-			ptype, _ := proxy["type"].(string)
-			name = fmt.Sprintf("%s-%s", ptype, server)
-		}
-		uniqueName := deduplicateName(defs, name)
-		proxy["name"] = uniqueName
-		defs[uniqueName] = proxy
-	}
-
-	if len(defs) == 0 {
-		return nil, fmt.Errorf("解析到 %d 条 URI，但均无法转换为有效代理节点", len(lines))
-	}
-	return defs, nil
+	return r.defs, nil
 }
 
 // MergeProxyDefinitions 将多个订阅源的节点合并到同一个 map，重名节点自动追加后缀避免冲突。
 func MergeProxyDefinitions(dst map[string]map[string]any, src map[string]map[string]any) {
-	for name, def := range src {
+	names := make([]string, 0, len(src))
+	for name := range src {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		def := src[name]
 		uniqueName := deduplicateName(dst, name)
 		cloned := make(map[string]any, len(def))
 		for k, v := range def {
@@ -87,26 +51,6 @@ func deduplicateName(existing map[string]map[string]any, base string) string {
 			return cand
 		}
 	}
-}
-
-func extractURILines(text string) []string {
-	var out []string
-	for _, rawLine := range strings.Split(text, "\n") {
-		line := strings.TrimSpace(rawLine)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		lower := strings.ToLower(line)
-		if strings.HasPrefix(lower, "vless://") ||
-			strings.HasPrefix(lower, "vmess://") ||
-			strings.HasPrefix(lower, "ss://") ||
-			strings.HasPrefix(lower, "trojan://") ||
-			strings.HasPrefix(lower, "hysteria2://") ||
-			strings.HasPrefix(lower, "hy2://") {
-			out = append(out, line)
-		}
-	}
-	return out
 }
 
 func decodeBase64Flexible(s string) (string, bool) {
@@ -163,6 +107,9 @@ func parseProxyURI(line string) (map[string]any, error) {
 func parsePortInt(v any) (int, error) {
 	switch x := v.(type) {
 	case float64:
+		if float64(int(x)) != x {
+			return 0, fmt.Errorf("invalid integer port")
+		}
 		return int(x), nil
 	case int:
 		return x, nil

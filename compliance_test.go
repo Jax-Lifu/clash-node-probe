@@ -84,41 +84,41 @@ func TestValidatePublicIP(t *testing.T) {
 
 func TestEvaluateEgressCompliance(t *testing.T) {
 	// 1. Direct CN IP rejected
-	v := EvaluateEgressCompliance([]string{"223.5.5.5"}, nil, []string{"CN"}, []string{"CN"}, "", false)
+	v := EvaluateEgressCompliance(egressEvidence{exits: []EgressObservation{{IP: "223.5.5.5", Online: []string{"CN"}, MMDB: "CN"}}}, "", false)
 	if v.OK || v.CheckLabel != "FAIL(中国IP)" {
 		t.Fatalf("expected FAIL(中国IP), got %+v", v)
 	}
 
 	// 2. Split egress (Cloudflare=JP via WARP, AWS=CN) rejected
-	v = EvaluateEgressCompliance([]string{"223.5.5.5", "104.28.1.1"}, nil, []string{"JP"}, []string{"CN", "CLOUDFLARE"}, "JP", false)
+	v = EvaluateEgressCompliance(egressEvidence{exits: []EgressObservation{{IP: "223.5.5.5", MMDB: "CN"}, {IP: "104.28.1.1", Online: []string{"JP"}, MMDB: "CLOUDFLARE"}}}, "JP", false)
 	if v.OK || v.CheckLabel != "FAIL(分流含中国IP)" {
 		t.Fatalf("expected FAIL(分流含中国IP), got %+v", v)
 	}
 
 	// 3. Google "送港" (Cloudflare=JP, MMDB=US, Google=HKG) rejected!
-	v = EvaluateEgressCompliance([]string{"104.251.237.14"}, nil, []string{"JP"}, []string{"US"}, "HKG", false)
+	v = EvaluateEgressCompliance(egressEvidence{exits: []EgressObservation{{IP: "104.251.237.14", Online: []string{"JP"}, MMDB: "US"}}}, "HKG", false)
 	if v.OK || v.CheckLabel != "FAIL(Google判定:HK)" || v.GoogleLoc != "HK" {
 		t.Fatalf("expected FAIL(Google判定:HK), got %+v", v)
 	}
 
 	// 4. Google "送中" (Cloudflare=JP, MMDB=JP, Google=CHN) rejected even with allowHKMOTW=true!
-	v = EvaluateEgressCompliance([]string{"1.2.3.4"}, nil, []string{"JP"}, []string{"JP"}, "CHN", true)
+	v = EvaluateEgressCompliance(egressEvidence{exits: []EgressObservation{{IP: "1.2.3.4", Online: []string{"JP"}, MMDB: "JP"}}}, "CHN", true)
 	if v.OK || v.CheckLabel != "FAIL(Google送中:CN)" {
 		t.Fatalf("expected FAIL(Google送中:CN), got %+v", v)
 	}
 
 	// 5. Disguised node exiting in TW rejected by default, allowed with allowHKMOTW=true
-	vTW := EvaluateEgressCompliance([]string{"211.75.210.76"}, nil, []string{"TW"}, []string{"TW"}, "TWN", false)
+	vTW := EvaluateEgressCompliance(egressEvidence{exits: []EgressObservation{{IP: "211.75.210.76", Online: []string{"TW"}, MMDB: "TW"}}}, "TWN", false)
 	if vTW.OK || vTW.CheckLabel != "FAIL(港澳台IP:TW)" {
 		t.Fatalf("expected FAIL(港澳台IP:TW), got %+v", vTW)
 	}
-	vAllow := EvaluateEgressCompliance([]string{"211.75.210.76"}, nil, []string{"TW"}, []string{"TW"}, "TWN", true)
+	vAllow := EvaluateEgressCompliance(egressEvidence{exits: []EgressObservation{{IP: "211.75.210.76", Online: []string{"TW"}, MMDB: "TW"}}}, "TWN", true)
 	if !vAllow.OK || vAllow.CheckLabel != "PASS" {
 		t.Fatalf("expected PASS when allowHKMOTW=true, got %+v", vAllow)
 	}
 
 	// 6. Clean JP node (CF=JP, MMDB=US, Google=JPN) passes!
-	v = EvaluateEgressCompliance([]string{"104.251.229.186"}, nil, []string{"JP"}, []string{"US"}, "JPN", false)
+	v = EvaluateEgressCompliance(egressEvidence{exits: []EgressObservation{{IP: "104.251.229.186", Online: []string{"JP"}, MMDB: "US"}}}, "JPN", false)
 	if !v.OK || v.CheckLabel != "PASS" || v.DisplayLoc != "JP" || v.GoogleLoc != "JP" {
 		t.Fatalf("expected PASS JP/JP, got %+v", v)
 	}
